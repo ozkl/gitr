@@ -169,13 +169,21 @@ impl Selector {
         if resp.drag_started()
             && let Some(pos) = resp.interact_pointer_pos()
         {
-            let col = ((pos.x - text_left) / self.char_w).max(0.0);
-            let cell = (index, text.map_or(0, |t| byte_at_col(t, col)));
+            let cell_at = |pos: Pos2| {
+                let col = ((pos.x - text_left) / self.char_w).max(0.0);
+                (index, text.map_or(0, |t| byte_at_col(t, col)))
+            };
+            // A drag is only reported once the pointer has moved a few pixels; the
+            // selection starts where the button went down, not where the drag was noticed.
+            let press = ui
+                .input(|i| i.pointer.press_origin())
+                .filter(|p| rect.y_range().contains(p.y))
+                .unwrap_or(pos);
             let shift = ui.input(|i| i.modifiers.shift);
             if !(shift && self.state.active) {
-                self.state.anchor = cell;
+                self.state.anchor = cell_at(press);
             }
-            self.state.head = cell;
+            self.state.head = cell_at(pos);
             self.state.active = true;
             self.state.dragging = true;
             ui.data_mut(|d| d.insert_temp(owner_id(), self.id));

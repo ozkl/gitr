@@ -239,7 +239,7 @@ mod tests {
             Kind::Secret
         );
         assert_eq!(
-            classify("Enter passphrase for key '/Users/alp/.ssh/id_ed25519': "),
+            classify("Enter passphrase for key '/Users/ada/.ssh/id_ed25519': "),
             Kind::Secret
         );
         assert_eq!(

@@ -244,25 +244,31 @@ fn buttons(ui: &mut egui::Ui, confirm: &str, enabled: bool, destructive: bool) -
     let mut ok = false;
     let mut cancel = false;
     ui.add_space(8.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let mut text = RichText::new(confirm);
-        let mut button = egui::Button::new(text.clone());
-        if enabled {
-            let fill = if destructive {
-                theme::pal(ui).removed
-            } else {
-                theme::pal(ui).selection
-            };
-            text = text.color(egui::Color32::WHITE);
-            button = egui::Button::new(text).fill(fill);
-        }
-        if ui.add_enabled(enabled, button).clicked() {
-            ok = true;
-        }
-        if ui.button("Cancel").clicked() {
-            cancel = true;
-        }
-    });
+    // One row high: a plain right-to-left layout would take all the remaining height.
+    let row = egui::Vec2::new(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(
+        row,
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            let mut text = RichText::new(confirm);
+            let mut button = egui::Button::new(text.clone());
+            if enabled {
+                let fill = if destructive {
+                    theme::pal(ui).removed
+                } else {
+                    theme::pal(ui).selection
+                };
+                text = text.color(egui::Color32::WHITE);
+                button = egui::Button::new(text).fill(fill);
+            }
+            if ui.add_enabled(enabled, button).clicked() {
+                ok = true;
+            }
+            if ui.button("Cancel").clicked() {
+                cancel = true;
+            }
+        },
+    );
     // Plain Enter confirms unless a multi-line field is being edited; Cmd/Ctrl+Enter always does.
     let multiline_focused = ui
         .ctx()
@@ -308,7 +314,9 @@ fn text_field(ui: &mut egui::Ui, value: &mut String, hint: &str, focus: bool) {
 pub fn show(ctx: &egui::Context, dialog: &mut Dialog, tab: Option<&mut RepoTab>) -> Outcome {
     let mut outcome = Outcome::Open;
     ctx.data_mut(|d| d.insert_temp(egui::Id::new(MULTILINE_FOCUS), false));
-    let modal = egui::Modal::new(egui::Id::new("gitr_dialog")).show(ctx, |ui| {
+    // A separate id per kind of dialog, so one does not start at the size of another.
+    let id = egui::Id::new(("gitr_dialog", std::mem::discriminant(dialog)));
+    let modal = egui::Modal::new(id).show(ctx, |ui| {
         ui.set_min_width(420.0);
         ui.set_max_width(480.0);
         outcome = body(ui, dialog, tab);

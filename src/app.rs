@@ -1250,7 +1250,7 @@ impl GitrApp {
             .devshot
             .actions
             .iter()
-            .any(|a| a == "select_all_unstaged");
+            .any(|a| a == "select_all_unstaged" || a == "dialog=discard");
         if needs_status && tab.status.unstaged.is_empty() {
             return;
         }
@@ -1344,6 +1344,9 @@ impl GitrApp {
                         "settings" => Dialog::Settings(self.settings.clone()),
                         "workspaces" => Dialog::workspaces(&self.workspaces),
                         "repo_settings" => Dialog::repo_settings(tab),
+                        "discard" => Dialog::Discard {
+                            files: tab.status.unstaged.iter().take(10).cloned().collect(),
+                        },
                         "edit_remote" => {
                             let r = tab.refs.remotes.first().cloned().expect("a remote");
                             Dialog::EditRemote {

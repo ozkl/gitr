@@ -1156,7 +1156,7 @@ mod tests {
             user_email: "ada@example.com".into(),
             pull: PullMode::FastForwardOnly,
             prune: Some(true),
-            github_account: Some("work-alp".into()),
+            github_account: Some("octo-work".into()),
             ssh_key: SshKey::Key("/Users/ada/.ssh/id work".into()),
         };
         save_repo_config(&dir, &initial, &new).unwrap();
@@ -1179,7 +1179,7 @@ mod tests {
                 "https://github.com/acme/tool.git",
             ],
         );
-        assert_eq!(account.unwrap().trim(), "work-alp");
+        assert_eq!(account.unwrap().trim(), "octo-work");
 
         // Clearing returns to inherited values.
         save_repo_config(&dir, &new, &initial).unwrap();

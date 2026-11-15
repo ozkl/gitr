@@ -462,13 +462,13 @@ mod tests {
 
     #[test]
     fn parses_repo_json() {
-        let json = r#"[{"full_name":"ozkl/gitr","description":null,"private":true,"fork":false,"archived":false,
-            "clone_url":"https://github.com/ozkl/gitr.git","ssh_url":"git@github.com:ozkl/gitr.git",
-            "html_url":"https://github.com/ozkl/gitr","pushed_at":"2026-10-03T19:00:00Z","extra":1}]"#;
+        let json = r#"[{"full_name":"octocat/hello-world","description":null,"private":true,"fork":false,"archived":false,
+            "clone_url":"https://github.com/octocat/hello-world.git","ssh_url":"git@github.com:octocat/hello-world.git",
+            "html_url":"https://github.com/octocat/hello-world","pushed_at":"2026-10-03T19:00:00Z","extra":1}]"#;
         let repos: Vec<Repo> = serde_json::from_str(json).unwrap();
-        assert_eq!(repos[0].full_name, "ozkl/gitr");
+        assert_eq!(repos[0].full_name, "octocat/hello-world");
         assert!(repos[0].private);
-        assert_eq!(repos[0].ssh_url, "git@github.com:ozkl/gitr.git");
+        assert_eq!(repos[0].ssh_url, "git@github.com:octocat/hello-world.git");
     }
 
     /// Round trip through git's credential machinery using an isolated file store, so the
@@ -507,37 +507,37 @@ mod tests {
     fn parses_github_https_urls() {
         let repo = |u| github_https_repo(u).map(|(o, r)| format!("{o}/{r}"));
         assert_eq!(
-            repo("https://github.com/ozkl/gitr.git").as_deref(),
-            Some("ozkl/gitr")
+            repo("https://github.com/octocat/hello-world.git").as_deref(),
+            Some("octocat/hello-world")
         );
         assert_eq!(
             repo("https://GitHub.com/Org/Repo/").as_deref(),
             Some("Org/Repo")
         );
         // Already names an account, SSH, and other hosts are left alone.
-        assert_eq!(repo("https://ada@github.com/ozkl/gitr.git"), None);
-        assert_eq!(repo("git@github.com:ozkl/gitr.git"), None);
+        assert_eq!(repo("https://ada@github.com/octocat/hello-world.git"), None);
+        assert_eq!(repo("git@github.com:octocat/hello-world.git"), None);
         assert_eq!(repo("https://gitlab.com/a/b.git"), None);
         assert_eq!(repo("https://github.com/only-owner"), None);
     }
 
     #[test]
     fn picks_the_right_account() {
-        let accounts = vec!["ozkl".to_owned(), "work-alp".to_owned()];
+        let accounts = vec!["octocat".to_owned(), "octo-work".to_owned()];
         let no_probe = |_: &str| -> Access { panic!("must not ask GitHub") };
         // One account: always that one. Owner match: no need to ask.
         assert_eq!(
             pick_account(&accounts[..1], "someone", &no_probe).as_deref(),
-            Some("ozkl")
+            Some("octocat")
         );
         assert_eq!(
-            pick_account(&accounts, "OZKL", &no_probe).as_deref(),
-            Some("ozkl")
+            pick_account(&accounts, "OCTOCAT", &no_probe).as_deref(),
+            Some("octocat")
         );
-        assert_eq!(pick_account(&[], "ozkl", &no_probe), None);
+        assert_eq!(pick_account(&[], "octocat", &no_probe), None);
         // Organisation repo: the account with push access wins over read-only.
         let probe = |login: &str| {
-            if login == "work-alp" {
+            if login == "octo-work" {
                 Access::Push
             } else {
                 Access::Read
@@ -545,10 +545,10 @@ mod tests {
         };
         assert_eq!(
             pick_account(&accounts, "acme", &probe).as_deref(),
-            Some("work-alp")
+            Some("octo-work")
         );
         let read_only = |login: &str| {
-            if login == "ozkl" {
+            if login == "octocat" {
                 Access::Read
             } else {
                 Access::None
@@ -556,7 +556,7 @@ mod tests {
         };
         assert_eq!(
             pick_account(&accounts, "acme", &read_only).as_deref(),
-            Some("ozkl")
+            Some("octocat")
         );
         assert_eq!(pick_account(&accounts, "acme", &|_| Access::None), None);
     }
@@ -572,22 +572,22 @@ mod tests {
             "remote",
             "add",
             "origin",
-            "https://github.com/ozkl/gitr.git",
+            "https://github.com/octocat/hello-world.git",
         ]);
-        git(&["remote", "add", "ssh", "git@github.com:ozkl/other.git"]);
+        git(&["remote", "add", "ssh", "git@github.com:octocat/other.git"]);
         git(&[
             "remote",
             "add",
             "pinned",
-            "https://github.com/work-alp/tool.git",
+            "https://github.com/octo-work/tool.git",
         ]);
         git(&[
             "config",
-            "credential.https://github.com/work-alp/tool.git.username",
+            "credential.https://github.com/octo-work/tool.git.username",
             "someone-else",
         ]);
 
-        set_accounts(vec!["ozkl".to_owned(), "work-alp".to_owned()]);
+        set_accounts(vec!["octocat".to_owned(), "octo-work".to_owned()]);
         // Not a network command: nothing added.
         assert!(credential_config(&dir, &["status"]).is_empty());
         // Owner matches a login, so no network probe happens. The SSH remote and the remote
@@ -597,20 +597,20 @@ mod tests {
             cfg,
             [
                 "-c",
-                "credential.https://github.com/ozkl/gitr.git.username=ozkl"
+                "credential.https://github.com/octocat/hello-world.git.username=octocat"
             ]
         );
         assert_eq!(
-            cached_account_for_url("https://github.com/ozkl/gitr.git").as_deref(),
-            Some("ozkl")
+            cached_account_for_url("https://github.com/octocat/hello-world.git").as_deref(),
+            Some("octocat")
         );
         // Clone: the URL comes from the command line.
         let cfg = credential_config(
             &dir,
-            &["clone", "https://github.com/work-alp/new.git", "dest"],
+            &["clone", "https://github.com/octo-work/new.git", "dest"],
         );
         assert!(cfg.contains(
-            &"credential.https://github.com/work-alp/new.git.username=work-alp".to_owned()
+            &"credential.https://github.com/octo-work/new.git.username=octo-work".to_owned()
         ));
         set_accounts(Vec::new());
         let _ = std::fs::remove_dir_all(&dir);
@@ -624,7 +624,10 @@ mod tests {
         let _ = std::fs::remove_file(&file);
         let helper = format!("credential.helper=store --file={}", file.display());
         let base = ["-c", "credential.helper=", "-c", helper.as_str()];
-        for (user, token) in [("ozkl", "token-personal"), ("work-alp", "token-work")] {
+        for (user, token) in [
+            ("octocat", "fake-token-personal"),
+            ("octo-work", "fake-token-work"),
+        ] {
             let input =
                 format!("protocol=https\nhost=github.com\nusername={user}\npassword={token}\n\n");
             git_credential_with(&base, "approve", &input).unwrap();
@@ -640,12 +643,12 @@ mod tests {
                 .to_owned()
         };
         assert_eq!(
-            token_for("https://github.com/acme/tool.git", "work-alp"),
-            "token-work"
+            token_for("https://github.com/acme/tool.git", "octo-work"),
+            "fake-token-work"
         );
         assert_eq!(
-            token_for("https://github.com/ozkl/gitr.git", "ozkl"),
-            "token-personal"
+            token_for("https://github.com/octocat/hello-world.git", "octocat"),
+            "fake-token-personal"
         );
 
         // Options for several repositories at once (as for `fetch --all`) do not interfere:
@@ -653,13 +656,16 @@ mod tests {
         let mut config = base.to_vec();
         config.extend([
             "-c",
-            "credential.https://github.com/acme/tool.git.username=work-alp",
+            "credential.https://github.com/acme/tool.git.username=octo-work",
             "-c",
-            "credential.https://github.com/ozkl/gitr.git.username=ozkl",
+            "credential.https://github.com/octocat/hello-world.git.username=octocat",
         ]);
         for (url, token) in [
-            ("https://github.com/ozkl/gitr.git", "token-personal"),
-            ("https://github.com/acme/tool.git", "token-work"),
+            (
+                "https://github.com/octocat/hello-world.git",
+                "fake-token-personal",
+            ),
+            ("https://github.com/acme/tool.git", "fake-token-work"),
         ] {
             let out = git_credential_with(&config, "fill", &format!("url={url}\n\n")).unwrap();
             assert!(
