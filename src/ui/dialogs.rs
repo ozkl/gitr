@@ -1,11 +1,13 @@
 //! Modal dialogs.
 
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use egui::{Key, RichText};
 
 use crate::app::Settings;
 use crate::git::diff::Selection;
+use crate::git::ignore::Matches;
 use crate::git::{FileChange, InheritedConfig, PullMode, RepoConfig, SshKey};
 use crate::repo::{PatchAction, RepoTab};
 use crate::ui::theme;
@@ -100,6 +102,49 @@ pub enum Dialog {
         inherited: InheritedConfig,
         access: RepoAccess,
     },
+    /// Add patterns to `.gitignore`, with a preview of the files they match.
+    Ignore {
+        patterns: String,
+        /// Also stop tracking the matched files git already tracks.
+        untrack: bool,
+        preview: IgnorePreview,
+    },
+}
+
+/// Files matched by the patterns typed in the ignore dialog, looked up in the background.
+#[derive(Default)]
+pub struct IgnorePreview {
+    /// Pattern text of the latest lookup.
+    requested: Option<String>,
+    /// Number of the latest lookup and its result once it has arrived.
+    result: Arc<Mutex<(u64, Option<Result<Matches, String>>)>>,
+}
+
+impl IgnorePreview {
+    /// Starts a lookup when the pattern text has changed.
+    fn update(&mut self, ctx: &egui::Context, repo: &std::path::Path, text: &str) {
+        if self.requested.as_deref() == Some(text) {
+            return;
+        }
+        self.requested = Some(text.to_owned());
+        let number = {
+            let mut slot = self.result.lock().unwrap();
+            slot.0 += 1;
+            slot.1 = None;
+            slot.0
+        };
+        let (result, ctx, repo) = (self.result.clone(), ctx.clone(), repo.to_owned());
+        let patterns = crate::git::ignore::patterns(text);
+        std::thread::spawn(move || {
+            let found = crate::git::ignore::matches(&repo, &patterns);
+            let mut slot = result.lock().unwrap();
+            // A newer lookup may have started while this one ran.
+            if slot.0 == number {
+                slot.1 = Some(found);
+                ctx.request_repaint();
+            }
+        });
+    }
 }
 
 /// What the Repository Settings dialog needs to offer account and key choices.
@@ -144,6 +189,19 @@ fn s(v: &str) -> String {
 }
 
 impl Dialog {
+    /// The ignore dialog, starting with patterns for `paths`.
+    pub fn ignore(paths: &[String]) -> Dialog {
+        Dialog::Ignore {
+            patterns: paths
+                .iter()
+                .map(|p| format!("/{p}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            untrack: true,
+            preview: IgnorePreview::default(),
+        }
+    }
+
     pub fn confirm(
         title: impl Into<String>,
         text: impl Into<String>,
@@ -746,6 +804,130 @@ fn body(ui: &mut egui::Ui, dialog: &mut Dialog, tab: Option<&mut RepoTab>) -> Ou
             if ok {
                 if let Some(tab) = tab {
                     tab.discard(files.clone());
+                }
+            }
+            close = ok || cancel;
+        }
+        Dialog::Ignore {
+            patterns,
+            untrack,
+            preview,
+        } => {
+            let p = theme::pal(ui);
+            ui.heading("Add Pattern to .gitignore");
+            ui.add_space(2.0);
+            ui.label(
+                RichText::new(
+                    "Git ignores untracked files matching these patterns. \
+                     Files it already tracks stay tracked unless you stop tracking them.",
+                )
+                .color(p.muted),
+            );
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label("Pattern:");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new("one pattern per line").small().color(p.muted));
+                });
+            });
+            let r = ui.add(
+                egui::TextEdit::multiline(patterns)
+                    .font(egui::TextStyle::Monospace)
+                    .desired_rows(3)
+                    .desired_width(f32::INFINITY),
+            );
+            if !r.has_focus() && ui.ctx().memory(|m| m.focused().is_none()) {
+                r.request_focus();
+            }
+            let focused = r.has_focus();
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(egui::Id::new(MULTILINE_FOCUS), focused));
+            if let Some(tab) = &tab {
+                preview.update(ui.ctx(), &tab.path, patterns);
+            }
+
+            ui.add_space(6.0);
+            let slot = preview.result.lock().unwrap();
+            let found = slot.1.as_ref();
+            let count = match found {
+                None => "Searching…".to_owned(),
+                Some(Err(_)) => String::new(),
+                Some(Ok(m)) if m.len() == 1 => "1 file matches".to_owned(),
+                Some(Ok(m)) => format!("{} files match", m.len()),
+            };
+            ui.horizontal(|ui| {
+                ui.label("Preview:");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(count).small().color(p.muted));
+                });
+            });
+            egui::Frame::new()
+                .fill(ui.visuals().extreme_bg_color)
+                .corner_radius(4)
+                .inner_margin(6)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.set_height(170.0);
+                    match found {
+                        Some(Err(e)) => {
+                            ui.label(RichText::new(e.trim()).color(p.removed));
+                        }
+                        Some(Ok(m)) if m.is_empty() => {
+                            ui.label(RichText::new("No files match").color(p.muted));
+                        }
+                        Some(Ok(m)) => {
+                            let row_h = ui.text_style_height(&egui::TextStyle::Monospace);
+                            egui::ScrollArea::both().auto_shrink(false).show_rows(
+                                ui,
+                                row_h,
+                                m.len(),
+                                |ui, range| {
+                                    for i in range {
+                                        let (path, tracked) = match m.untracked.get(i) {
+                                            Some(path) => (path, false),
+                                            None => (&m.tracked[i - m.untracked.len()], true),
+                                        };
+                                        let mut text = RichText::new(path).monospace();
+                                        if tracked {
+                                            text = text.color(p.modified);
+                                        }
+                                        let label = egui::Label::new(text).extend();
+                                        if tracked {
+                                            ui.add(label).on_hover_text("Tracked by git");
+                                        } else {
+                                            ui.add(label);
+                                        }
+                                    }
+                                },
+                            );
+                        }
+                        None => {}
+                    }
+                });
+            let tracked: Vec<String> = match found {
+                Some(Ok(m)) => m.tracked.clone(),
+                _ => Vec::new(),
+            };
+            drop(slot);
+            if !tracked.is_empty() {
+                ui.add_space(4.0);
+                ui.checkbox(
+                    untrack,
+                    format!(
+                        "Stop tracking {} (kept on disk, removed from the repository)",
+                        if tracked.len() == 1 {
+                            "1 tracked file".to_owned()
+                        } else {
+                            format!("{} tracked files", tracked.len())
+                        }
+                    ),
+                );
+            }
+            let lines = crate::git::ignore::patterns(patterns);
+            let (ok, cancel) = buttons(ui, "Add to .gitignore", !lines.is_empty(), false);
+            if ok {
+                if let Some(tab) = tab {
+                    tab.ignore_patterns(lines, if *untrack { tracked } else { Vec::new() });
                 }
             }
             close = ok || cancel;

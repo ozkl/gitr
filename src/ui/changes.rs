@@ -696,6 +696,11 @@ fn dir_row(
                 *cx.dialog = Some(Dialog::Discard { files });
                 ui.close();
             }
+            if ui.button("Ignore Custom Pattern…").clicked() {
+                // A trailing slash makes the pattern match the folder only.
+                *cx.dialog = Some(Dialog::ignore(&[path.to_owned()]));
+                ui.close();
+            }
         }
         ui.separator();
         if ui
@@ -849,6 +854,21 @@ fn multi_menu(
             });
             ui.close();
         }
+        // One pattern per file: only sensible for a list a person can still read.
+        const MAX_IGNORE_PATTERNS: usize = 200;
+        if ui
+            .add_enabled(
+                n <= MAX_IGNORE_PATTERNS,
+                egui::Button::new("Ignore Custom Pattern…"),
+            )
+            .on_disabled_hover_text(format!(
+                "More than {MAX_IGNORE_PATTERNS} files: ignore their folder or one file instead"
+            ))
+            .clicked()
+        {
+            *cx.dialog = Some(Dialog::ignore(&paths));
+            ui.close();
+        }
     }
     ui.separator();
     copy_menu_item(ui, &format!("{} Copy paths", icon::COPY), paths.join("\n"));
@@ -880,28 +900,13 @@ fn file_menu(ui: &mut egui::Ui, tab: &mut RepoTab, cx: &mut Ctx, file: &FileChan
         }
         if file.kind == ChangeKind::Untracked {
             if ui.button("Add to .gitignore").clicked() {
-                let path = file.path.clone();
-                tab.run_task(
-                    "Ignore file",
-                    crate::repo::OpKind::Generic,
-                    Box::new(move |repo| {
-                        use std::io::Write;
-                        let gitignore = repo.join(".gitignore");
-                        let needs_newline = std::fs::read(&gitignore)
-                            .map(|b| !b.is_empty() && !b.ends_with(b"\n"))
-                            .unwrap_or(false);
-                        let mut f = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(&gitignore)
-                            .map_err(|e| e.to_string())?;
-                        let line = format!("{}/{path}\n", if needs_newline { "\n" } else { "" });
-                        f.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-                        Ok(String::new())
-                    }),
-                );
+                tab.ignore_patterns(vec![format!("/{}", file.path)], Vec::new());
                 ui.close();
             }
+        }
+        if ui.button("Ignore Custom Pattern…").clicked() {
+            *cx.dialog = Some(Dialog::ignore(&[file.path.clone()]));
+            ui.close();
         }
     }
     ui.separator();

@@ -1118,6 +1118,23 @@ impl RepoTab {
         self.git_seq("Unstage", with_paths(&base, paths));
     }
 
+    /// Appends `patterns` to `.gitignore` and stops tracking `untrack` (the files stay on disk).
+    pub fn ignore_patterns(&mut self, patterns: Vec<String>, untrack: Vec<String>) {
+        self.run_task(
+            "Add to .gitignore",
+            OpKind::Generic,
+            Box::new(move |repo| {
+                git::ignore::add_patterns(repo, &patterns)?;
+                let base = ["rm", "--cached", "-q", "--"].map(String::from);
+                for args in with_paths(&base, untrack) {
+                    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+                    cmd::run(repo, &refs)?;
+                }
+                Ok(String::new())
+            }),
+        );
+    }
+
     pub fn discard(&mut self, files: Vec<FileChange>) {
         let (untracked, tracked): (Vec<_>, Vec<_>) = files
             .into_iter()

@@ -1344,6 +1344,11 @@ impl GitrApp {
                         "settings" => Dialog::Settings(self.settings.clone()),
                         "workspaces" => Dialog::workspaces(&self.workspaces),
                         "repo_settings" => Dialog::repo_settings(tab),
+                        "ignore" => Dialog::Ignore {
+                            patterns: "*.txt\n/build/".to_owned(),
+                            untrack: true,
+                            preview: Default::default(),
+                        },
                         "discard" => Dialog::Discard {
                             files: tab.status.unstaged.iter().take(10).cloned().collect(),
                         },
