@@ -368,8 +368,8 @@ pub fn diff_view(
     let can_partial = mode != DiffMode::ReadOnly && !diff.untracked;
     let mut request = None;
 
-    // Toolbar for line selection.
-    if can_partial && !state.selection.is_empty() {
+    // Toolbar for line selection. Always shown, so selecting a line does not move the diff.
+    if can_partial {
         let hunk = state.selection.iter().next().map(|(h, _)| *h).unwrap_or(0);
         let lines: BTreeSet<usize> = state
             .selection
@@ -378,19 +378,30 @@ pub fn diff_view(
             .map(|(_, l)| *l)
             .collect();
         let n = lines.len();
+        let any = n > 0;
         egui::Frame::new()
             .fill(p.hunk_bg)
             .inner_margin(egui::Margin::symmetric(8, 4))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(format!(
-                        "{n} line{} selected",
-                        if n == 1 { "" } else { "s" }
-                    ));
+                    if any {
+                        ui.label(format!(
+                            "{n} line{} selected",
+                            if n == 1 { "" } else { "s" }
+                        ));
+                    } else {
+                        ui.label(RichText::new("Click lines to select them").color(p.muted));
+                    }
                     match mode {
                         DiffMode::Unstaged => {
                             if ui
-                                .button(format!("{} Stage Lines", egui_phosphor::regular::PLUS))
+                                .add_enabled(
+                                    any,
+                                    egui::Button::new(format!(
+                                        "{} Stage Lines",
+                                        egui_phosphor::regular::PLUS
+                                    )),
+                                )
                                 .clicked()
                             {
                                 request = Some(DiffRequest::Patch(
@@ -399,7 +410,13 @@ pub fn diff_view(
                                 ));
                             }
                             if ui
-                                .button(format!("{} Discard Lines", egui_phosphor::regular::TRASH))
+                                .add_enabled(
+                                    any,
+                                    egui::Button::new(format!(
+                                        "{} Discard Lines",
+                                        egui_phosphor::regular::TRASH
+                                    )),
+                                )
                                 .clicked()
                             {
                                 request = Some(DiffRequest::ConfirmDiscard(Selection::Lines(
@@ -410,7 +427,13 @@ pub fn diff_view(
                         }
                         DiffMode::Staged => {
                             if ui
-                                .button(format!("{} Unstage Lines", egui_phosphor::regular::MINUS))
+                                .add_enabled(
+                                    any,
+                                    egui::Button::new(format!(
+                                        "{} Unstage Lines",
+                                        egui_phosphor::regular::MINUS
+                                    )),
+                                )
                                 .clicked()
                             {
                                 request = Some(DiffRequest::Patch(
@@ -421,7 +444,10 @@ pub fn diff_view(
                         }
                         DiffMode::ReadOnly => {}
                     }
-                    if ui.button("Clear Selection").clicked() {
+                    if ui
+                        .add_enabled(any, egui::Button::new("Clear Selection"))
+                        .clicked()
+                    {
                         state.selection.clear();
                     }
                 });

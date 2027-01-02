@@ -44,7 +44,8 @@ pub enum OpKind {
 enum Msg {
     Log(u64, Result<(Vec<Commit>, Vec<GraphRow>), String>),
     Refs(u64, Result<Refs, String>),
-    Status(u64, Result<Status, String>),
+    /// Status, plus a stamp of the refs to notice changes made outside the app.
+    Status(u64, Result<Status, String>, Option<u64>),
     Details(String, Result<CommitDetails, String>),
     Diff(DiffKey, u64, Result<FileDiff, String>),
     Tree(String, Result<(Vec<String>, HashSet<String>), String>),
@@ -194,6 +195,8 @@ pub struct RepoTab {
     pub activity: Vec<Activity>,
     pub notices: Vec<Notice>,
     last_status_poll: Instant,
+    /// Stamp of the refs at the last status poll (see [`git::refs_stamp`]).
+    refs_stamp: Option<u64>,
     pub commit_limit: usize,
 }
 
@@ -283,6 +286,7 @@ impl RepoTab {
             activity: Vec::new(),
             notices: Vec::new(),
             last_status_poll: Instant::now(),
+            refs_stamp: None,
             commit_limit,
         };
         tab.refresh();
@@ -340,7 +344,7 @@ impl RepoTab {
         self.status_gen += 1;
         let generation = self.status_gen;
         self.last_status_poll = Instant::now();
-        self.spawn(move |p| Msg::Status(generation, git::load_status(p)));
+        self.spawn(move |p| Msg::Status(generation, git::load_status(p), git::refs_stamp(p)));
     }
 
     /// Called every frame; polls the working tree while the window is focused.
@@ -398,7 +402,18 @@ impl RepoTab {
                     }
                     Err(e) => self.load_error = Some(e),
                 },
-                Msg::Status(generation, result) if generation == self.status_gen => {
+                Msg::Status(generation, result, stamp) if generation == self.status_gen => {
+                    // Commits, checkouts, fetches etc. made outside the app: reload history.
+                    if let Some(stamp) = stamp {
+                        if self
+                            .refs_stamp
+                            .replace(stamp)
+                            .is_some_and(|old| old != stamp)
+                        {
+                            self.reload_log();
+                            self.reload_refs();
+                        }
+                    }
                     if let Ok(status) = result {
                         let changed = !same_status(&status, &self.status);
                         self.status = status;

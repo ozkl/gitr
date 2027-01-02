@@ -9,9 +9,10 @@ executable, so it behaves exactly like git on the command line (hooks, credentia
 
 ## Features
 
-- **Repository manager**: saved repositories, tabs, drag and drop a folder to open it, clone, init
+- **Repository manager**: a list of open repositories (drag to reorder), drag and drop a folder to
+  open it, clone, init
 - **Workspaces**: named sets of repositories (e.g. Home, Work), each with its own repository
-  list and open tabs; switch from the toolbar
+  list; switch from the toolbar
 - **Commit graph**: colored lanes, branch/tag badges, search by message, author, SHA or ref,
   and keyboard navigation
 - **Commit details**: author/committer, refs, parents, message, inline diffs (Commit tab), a file
@@ -48,7 +49,7 @@ otherwise the one GitHub says can access it (push access first). It passes that 
 the command only (`credential.<url>.username`); nothing is written to the repository, and an
 account you configured yourself is respected. SSH remotes authenticate by key and are unaffected.
 
-To pin a repository to an account or an SSH key, use **Repository Settings** (gear on the tab):
+To pin a repository to an account or an SSH key, use **Repository Settings** (gear on the repository in the list):
 *GitHub account* sets `credential.https://github.com.username`, and *SSH key* sets
 `core.sshCommand` (`ssh -i <key> -o IdentitiesOnly=yes`) in that repository's `.git/config`, so the
 command line and other tools behave the same.
@@ -111,8 +112,8 @@ magick assets/icon-256.png -define icon:auto-resize=256,128,64,48,32,16 assets/g
 | Shortcut | Action |
 | --- | --- |
 | ⌘/Ctrl O | Open repository |
-| ⌘/Ctrl W | Close tab |
-| Ctrl Tab / Ctrl ⇧ Tab | Next / previous tab |
+| ⌘/Ctrl W | Close repository |
+| Ctrl Tab / Ctrl ⇧ Tab | Next / previous repository |
 | ⌘/Ctrl R, F5 | Refresh |
 | ⌘/Ctrl F | Search commits |
 | ⌘/Ctrl 1 / 2 | Local changes / all commits |

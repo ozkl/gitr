@@ -330,6 +330,9 @@ fn file_list(ui: &mut egui::Ui, tab: &mut RepoTab, cx: &mut Ctx, staged: bool) {
             };
             ui.label(RichText::new(msg).color(p.muted));
         });
+        // Keep the panel's height: without this an empty list shrinks to its message
+        // and the other list takes the whole column.
+        ui.allocate_space(ui.available_size());
         return;
     }
 

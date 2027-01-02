@@ -4,9 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
-use egui::{
-    Align2, Color32, FontId, Key, KeyboardShortcut, Modifiers, Pos2, Rect, RichText, Sense, Vec2,
-};
+use egui::{Align2, FontId, Key, KeyboardShortcut, Modifiers, Pos2, Rect, RichText, Sense, Vec2};
 use egui_phosphor::regular as icon;
 use serde::{Deserialize, Serialize};
 
@@ -698,151 +696,6 @@ impl GitrApp {
         }
     }
 
-    fn tab_bar(&mut self, ui: &mut egui::Ui) {
-        let p = theme::pal(ui);
-        let mut activate = None;
-        let mut close = None;
-        let mut action: Option<AddRepo> = None;
-        let mut repo_settings = None;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            let home_sel = self.active.is_none();
-            if ui
-                .add(egui::Button::selectable(
-                    home_sel,
-                    format!("{}", icon::HOUSE),
-                ))
-                .on_hover_text("Home")
-                .clicked()
-            {
-                self.active = None;
-            }
-            let n = self.tabs.len().max(1) as f32;
-            let tab_w = ((ui.available_width() - 40.0) / n).clamp(80.0, 220.0);
-            for (i, tab) in self.tabs.iter().enumerate() {
-                let selected = self.active == Some(i);
-                let (rect, resp) = ui.allocate_exact_size(Vec2::new(tab_w, 26.0), Sense::click());
-                let fill = if selected {
-                    p.selection.gamma_multiply(0.9)
-                } else if resp.hovered() {
-                    p.hover
-                } else {
-                    p.sidebar
-                };
-                ui.painter().rect(
-                    rect,
-                    13.0,
-                    fill,
-                    egui::Stroke::new(1.0, p.border),
-                    egui::StrokeKind::Inside,
-                );
-                let color = if selected {
-                    Color32::WHITE
-                } else {
-                    ui.visuals().text_color()
-                };
-                let label = if tab.is_busy() {
-                    format!("{} {}", icon::SPINNER, tab.name)
-                } else {
-                    tab.name.clone()
-                };
-                let galley = ui
-                    .painter()
-                    .layout_no_wrap(label, FontId::proportional(13.0), color);
-                let clip = rect.shrink2(Vec2::new(22.0, 0.0));
-                let x = (rect.center().x - galley.size().x / 2.0).max(clip.left());
-                ui.painter().with_clip_rect(clip).galley(
-                    Pos2::new(x, rect.center().y - galley.size().y / 2.0),
-                    galley,
-                    color,
-                );
-                if tab.is_busy() {
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(200));
-                }
-                // Close button.
-                let close_rect = Rect::from_center_size(
-                    Pos2::new(rect.right() - 13.0, rect.center().y),
-                    Vec2::splat(16.0),
-                );
-                let close_resp =
-                    ui.interact(close_rect, ui.id().with(("close_tab", i)), Sense::click());
-                // Settings button, mirroring the close button on the left edge.
-                let gear_rect = Rect::from_center_size(
-                    Pos2::new(rect.left() + 13.0, rect.center().y),
-                    Vec2::splat(16.0),
-                );
-                let gear_resp = ui
-                    .interact(gear_rect, ui.id().with(("tab_settings", i)), Sense::click())
-                    .on_hover_text("Repository Settings");
-                let show_buttons =
-                    resp.hovered() || close_resp.hovered() || gear_resp.hovered() || selected;
-                if show_buttons {
-                    let c = if close_resp.hovered() {
-                        color
-                    } else {
-                        color.gamma_multiply(0.6)
-                    };
-                    ui.painter().text(
-                        close_rect.center(),
-                        Align2::CENTER_CENTER,
-                        icon::X,
-                        FontId::proportional(12.0),
-                        c,
-                    );
-                    let c = if gear_resp.hovered() {
-                        color
-                    } else {
-                        color.gamma_multiply(0.6)
-                    };
-                    ui.painter().text(
-                        gear_rect.center(),
-                        Align2::CENTER_CENTER,
-                        icon::GEAR,
-                        FontId::proportional(13.0),
-                        c,
-                    );
-                }
-                if gear_resp.clicked() {
-                    repo_settings = Some(i);
-                } else if close_resp.clicked() || resp.middle_clicked() {
-                    close = Some(i);
-                } else if resp.clicked() {
-                    activate = Some(i);
-                }
-                let resp = resp.on_hover_text(tab.path.display().to_string());
-                resp.context_menu(|ui| {
-                    if ui.button("Close Tab").clicked() {
-                        close = Some(i);
-                        ui.close();
-                    }
-                    if ui.button("Show in file manager").clicked() {
-                        tab.open_in_file_manager(None);
-                        ui.close();
-                    }
-                    if ui.button("Repository Settings…").clicked() {
-                        repo_settings = Some(i);
-                        ui.close();
-                    }
-                });
-            }
-            ui.menu_button(icon::PLUS, |ui| action = add_repo_menu(ui));
-        });
-        if let Some(i) = activate {
-            self.active = Some(i);
-        }
-        if let Some(i) = repo_settings {
-            self.active = Some(i);
-            self.dialog = Some(Dialog::repo_settings(&self.tabs[i]));
-        }
-        if let Some(i) = close {
-            self.close_tab(i);
-        }
-        if let Some(action) = action {
-            self.add_repo(ui.ctx(), action);
-        }
-    }
-
     fn add_repo(&mut self, ctx: &egui::Context, action: AddRepo) {
         match action {
             AddRepo::Open => self.pick_and_open(ctx),
@@ -852,7 +705,7 @@ impl GitrApp {
         }
     }
 
-    /// The open repositories of the current workspace (the same set as the tabs).
+    /// The open repositories of the current workspace.
     fn repo_list(&mut self, ui: &mut egui::Ui) {
         let p = theme::pal(ui);
         ui.add_space(8.0);
@@ -862,6 +715,10 @@ impl GitrApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let plus = ui.small_button(icon::PLUS);
                 egui::Popup::menu(&plus).show(|ui| add = add_repo_menu(ui));
+                let home = egui::Button::selectable(self.active.is_none(), icon::HOUSE).small();
+                if ui.add(home).on_hover_text("Home").clicked() {
+                    self.active = None;
+                }
             });
         });
         if let Some(action) = add {
@@ -921,12 +778,64 @@ impl GitrApp {
                             p.muted,
                         );
                     }
-                    ui.painter().with_clip_rect(rect).text(
+                    // Settings and close buttons, shown on the hovered and the active row.
+                    let button = |n: f32| {
+                        Rect::from_center_size(
+                            Pos2::new(rect.right() - 11.0 - n * 18.0, rect.center().y),
+                            Vec2::splat(16.0),
+                        )
+                    };
+                    let (close_rect, gear_rect) = (button(0.0), button(1.0));
+                    let close_resp =
+                        ui.interact(close_rect, ui.id().with(("close_repo", i)), Sense::click());
+                    let gear_resp = ui
+                        .interact(
+                            gear_rect,
+                            ui.id().with(("repo_settings", i)),
+                            Sense::click(),
+                        )
+                        .on_hover_text("Repository Settings");
+                    let show_buttons = self.repo_drag.is_none()
+                        && (active
+                            || resp.hovered()
+                            || close_resp.hovered()
+                            || gear_resp.hovered());
+                    let text_color = ui.visuals().text_color();
+                    let mut text_clip = rect;
+                    if show_buttons {
+                        text_clip.max.x = gear_rect.left() - 2.0;
+                        for (r, glyph, hovered) in [
+                            (close_rect, icon::X, close_resp.hovered()),
+                            (gear_rect, icon::GEAR, gear_resp.hovered()),
+                        ] {
+                            ui.painter().text(
+                                r.center(),
+                                Align2::CENTER_CENTER,
+                                glyph,
+                                FontId::proportional(12.0),
+                                if hovered { text_color } else { p.muted },
+                            );
+                        }
+                    }
+                    if close_resp.clicked() {
+                        close = Some(i);
+                    }
+                    if gear_resp.clicked() {
+                        settings = Some(i);
+                    }
+                    let label = if tab.is_busy() {
+                        ui.ctx()
+                            .request_repaint_after(std::time::Duration::from_millis(200));
+                        format!("{} {}", icon::SPINNER, tab.name)
+                    } else {
+                        tab.name.clone()
+                    };
+                    ui.painter().with_clip_rect(text_clip).text(
                         Pos2::new(rect.left() + 18.0, rect.center().y),
                         Align2::LEFT_CENTER,
-                        &tab.name,
+                        label,
                         FontId::proportional(14.0),
-                        ui.visuals().text_color(),
+                        text_color,
                     );
                     let changes = tab.status.total();
                     let hint = if changes == 0 {
@@ -1018,6 +927,7 @@ impl GitrApp {
             ui.add_space((ui.available_height() * 0.2).max(20.0));
             ui.add(egui::Image::new((self.logo.id(), Vec2::splat(112.0))));
             ui.label(RichText::new("Gitr").size(30.0).strong());
+            ui.label(RichText::new(format!("Version {VERSION}")).color(p.muted));
             ui.label(
                 RichText::new(
                     self.git_version
@@ -1246,12 +1156,11 @@ impl GitrApp {
         if !tab.log_loaded {
             return;
         }
-        let needs_status = self
-            .devshot
-            .actions
-            .iter()
-            .any(|a| a == "select_all_unstaged" || a == "dialog=discard");
-        if needs_status && tab.status.unstaged.is_empty() {
+        let needs_status =
+            self.devshot.actions.iter().any(|a| {
+                a == "select_all_unstaged" || a == "dialog=discard" || a == "first_change"
+            });
+        if needs_status && tab.status.is_clean() {
             return;
         }
         let needs_details = self.devshot.actions.iter().any(|a| a == "expand_all");
@@ -1378,6 +1287,9 @@ impl GitrApp {
         }
     }
 }
+
+/// The app version, from `version` in Cargo.toml (which `bundle.sh` also reads).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Copy)]
 enum AddRepo {
@@ -1598,13 +1510,6 @@ impl eframe::App for GitrApp {
                     .inner_margin(egui::Margin::symmetric(8, 4)),
             )
             .show(ui, |ui| self.toolbar(ui));
-        egui::Panel::top("tabbar")
-            .frame(
-                egui::Frame::new()
-                    .fill(p.sidebar)
-                    .inner_margin(egui::Margin::symmetric(8, 4)),
-            )
-            .show(ui, |ui| self.tab_bar(ui));
         egui::Panel::bottom("statusbar")
             .frame(
                 egui::Frame::new()

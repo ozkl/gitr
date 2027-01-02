@@ -539,6 +539,20 @@ fn repo_state(repo: &Path) -> Option<RepoState> {
     }
 }
 
+/// A value that changes whenever HEAD or any branch, tag, remote branch or stash changes,
+/// e.g. after a commit, checkout or fetch made outside the app.
+pub fn refs_stamp(repo: &Path) -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    let refs = cmd::run(repo, &["for-each-ref", "--format=%(objectname) %(refname)"]).ok()?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    refs.hash(&mut hasher);
+    // HEAD itself: which branch is checked out, or the commit when detached.
+    for args in [["symbolic-ref", "-q", "HEAD"], ["rev-parse", "-q", "HEAD"]] {
+        cmd::run(repo, &args).unwrap_or_default().hash(&mut hasher);
+    }
+    Some(hasher.finish())
+}
+
 pub fn load_status(repo: &Path) -> Result<Status, String> {
     let out = cmd::run(
         repo,
